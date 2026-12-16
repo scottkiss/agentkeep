@@ -1,0 +1,11 @@
+# macOS
+.DS_Store
+
+# Node
+node_modules/
+
+# Local credentials — never commit tokens or personal config
+.env
+.env.*
+config.json
+*.local.json
