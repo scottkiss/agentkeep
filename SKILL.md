@@ -37,7 +37,7 @@ Save webpages or images the user wants to keep into a GitHub bookmark repo (the 
 
 ## Constraints
 
-- Re-saving the same URL updates the existing file — expected behavior, no dedup check needed.
+- Re-saving the same URL updates the existing file (matched by URL hash — even on a later day or with a different title) — expected behavior, no dedup check needed.
 - Do not perform any other write operations on that repo beyond the bookmark itself.
 - If the user asks to bookmark something but no link exists in the message or context, ask first.
 - Never bundle tokens or personal repo settings when distributing this skill; credential resolution order is BOOKMARK_TOKEN > GITHUB_TOKEN > config file.

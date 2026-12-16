@@ -15,7 +15,7 @@ AgentKeep is a skill for AI agents (Trae, Claude Code, Cursor, cloud agents, ...
 - **Zero dependencies** — one Node.js script (`Node >= 18`, built-in fetch)
 - Markdown output with frontmatter (title, url, tags, note, date)
 - Images auto-downloaded into `assets/` and embedded in the note
-- Idempotent: re-saving the same URL updates the same file
+- Idempotent: re-saving the same URL — even on a later day or with a different title — updates the original file in place
 - **No secrets bundled** — every user brings their own repo + token
 
 ### How it works
@@ -71,6 +71,8 @@ content/bookmarks/2026-12-16-example.com-a1b2c3.md   # note + frontmatter
 assets/2026/12/2026-12-16-a1b2c3.png                 # downloaded images (<= 10MB)
 ```
 
+Re-saving the same URL updates the original file in place: `created` is preserved and `updated` is recorded.
+
 ### Security notes
 
 - The skill package contains no token; the script only ever sends it to `api.github.com`, never prints it
@@ -94,7 +96,7 @@ AgentKeep 是一个面向 AI agent（Trae、Claude Code、Cursor、云端 agent�
 - **零依赖** —— 单个 Node.js 脚本（`Node >= 18`，内置 fetch）
 - 输出带 frontmatter 的 Markdown（title、url、tags、note、日期）
 - 图片自动下载到 `assets/` 并嵌入笔记
-- 幂等：重复收藏同一 URL 会更新同一文件
+- 幂等：重复收藏同一 URL（哪怕隔天或换了标题）都会原地更新原文件
 - **不打包任何密钥** —— 每位使用者提供自己的仓库和 token
 
 ### 工作原理
@@ -149,6 +151,8 @@ node scripts/save.mjs "https://example.com" --dry-run
 content/bookmarks/2026-12-16-example.com-a1b2c3.md   # 笔记 + frontmatter
 assets/2026/12/2026-12-16-a1b2c3.png                 # 下载的图片（<= 10MB）
 ```
+
+重复收藏同一 URL 会原地更新原文件：保留首次的 created，并记录 updated。
 
 ### 安全说明
 

@@ -94,7 +94,7 @@ function parseTags(s) {
   return out.slice(0, 8);
 }
 
-function buildMarkdown({ title, url, type, tags, date, note, imagePath }) {
+function buildMarkdown({ title, url, type, tags, date, updated, note, imagePath }) {
   const fm = [
     "---",
     `title: ${yamlStr(title)}`,
@@ -102,6 +102,7 @@ function buildMarkdown({ title, url, type, tags, date, note, imagePath }) {
     `type: ${yamlStr(type)}`,
     `tags: [${tags.map(yamlStr).join(", ")}]`,
     `created: ${date}`,
+    updated ? `updated: ${updated}` : null,
     imagePath ? `image: ${yamlStr(imagePath)}` : null,
     "---",
   ]
@@ -149,13 +150,17 @@ async function ghFetch(config, path, method, body) {
   });
 }
 
-// Write a single file; update via sha if it already exists. Returns { url, updated }
-async function putFile(config, path, contentB64, message) {
-  const getRes = await ghFetch(config, path, "GET");
-  if (!getRes.ok && getRes.status !== 404) {
-    fail(`GitHub API error (GET ${path}, HTTP ${getRes.status})`);
+// Write a single file; update via sha if it already exists. Pass knownSha to skip the lookup GET.
+// Returns { url, updated }
+async function putFile(config, path, contentB64, message, knownSha) {
+  let sha = knownSha;
+  if (sha === undefined) {
+    const getRes = await ghFetch(config, path, "GET");
+    if (!getRes.ok && getRes.status !== 404) {
+      fail(`GitHub API error (GET ${path}, HTTP ${getRes.status})`);
+    }
+    sha = getRes.ok ? (await getRes.json()).sha : null;
   }
-  const sha = getRes.ok ? (await getRes.json()).sha : null;
 
   const res = await ghFetch(config, path, "PUT", {
     message,
@@ -175,6 +180,30 @@ async function putFile(config, path, contentB64, message) {
   return {
     url: data.content?.html_url ?? `https://github.com/${config.repo}/blob/${config.branch}/${path}`,
     updated: Boolean(sha),
+  };
+}
+
+// Find the bookmark previously saved for this URL (its file name ends with -<hash>.md), so that
+// re-saves update it in place instead of creating a second file (e.g. on a later day, or with a
+// different title). Returns { path, sha, created, image } or null.
+async function findExistingBookmark(config, hash) {
+  const listRes = await ghFetch(config, "content/bookmarks", "GET");
+  if (listRes.status === 404) return null; // no bookmarks yet
+  if (!listRes.ok) fail(`GitHub API error (GET content/bookmarks, HTTP ${listRes.status})`);
+  const entries = await listRes.json();
+  if (!Array.isArray(entries)) return null;
+  const hit = entries.find((e) => e.type === "file" && typeof e.name === "string" && e.name.endsWith(`-${hash}.md`));
+  if (!hit) return null;
+
+  const fileRes = await ghFetch(config, hit.path, "GET");
+  if (!fileRes.ok) fail(`GitHub API error (GET ${hit.path}, HTTP ${fileRes.status})`);
+  const data = await fileRes.json();
+  const text = Buffer.from(String(data.content ?? "").replace(/\s/g, ""), "base64").toString("utf8");
+  return {
+    path: hit.path,
+    sha: data.sha,
+    created: text.match(/^created:\s*(\d{4}-\d{2}-\d{2})\s*$/m)?.[1] ?? null,
+    image: text.match(/^image:\s*"([^"]+)"\s*$/m)?.[1] ?? null,
   };
 }
 
@@ -232,11 +261,20 @@ async function main() {
   const hostname = urlObj.hostname.replace(/^www\./, "");
   const title = (args.title || "").trim() || (type === "image" ? `${hostname} image bookmark` : hostname);
   const slug = slugify(args.title, hostname);
-  const mdPath = `content/bookmarks/${date}-${slug}-${hash}.md`;
-  const imagePath =
-    type === "image" ? `assets/${date.slice(0, 4)}/${date.slice(5, 7)}/${date}-${hash}.${imageInfo?.ext || urlExt || "png"}` : null;
 
-  const markdown = buildMarkdown({ title, url: urlObj.href, type, tags, date, note, imagePath });
+  // Look up an existing bookmark for this URL; re-saves then update it in place,
+  // keeping the original file name, created date, and image path.
+  const existing = args.dryRun ? null : await findExistingBookmark(config, hash);
+  const mdPath = existing?.path ?? `content/bookmarks/${date}-${slug}-${hash}.md`;
+  const imagePath =
+    type === "image"
+      ? (existing?.image ??
+        `assets/${date.slice(0, 4)}/${date.slice(5, 7)}/${date}-${hash}.${imageInfo?.ext || urlExt || "png"}`)
+      : null;
+  const created = existing?.created ?? date;
+  const updated = existing ? date : null;
+
+  const markdown = buildMarkdown({ title, url: urlObj.href, type, tags, date: created, updated, note, imagePath });
 
   if (args.dryRun) {
     console.log(`[dry-run] Target repo: ${config.repo || "(BOOKMARK_REPO not configured)"}@${config.branch}`);
@@ -254,7 +292,8 @@ async function main() {
     config,
     mdPath,
     Buffer.from(markdown, "utf8").toString("base64"),
-    `bookmark: save ${title}`
+    `bookmark: save ${title}`,
+    existing?.sha
   );
 
   console.log(`Saved (${result.updated ? "updated" : "new"})`);
