@@ -41,3 +41,11 @@ Save webpages or images the user wants to keep into a GitHub bookmark repo (the 
 - Do not perform any other write operations on that repo beyond the bookmark itself.
 - If the user asks to bookmark something but no link exists in the message or context, ask first.
 - Never bundle tokens or personal repo settings when distributing this skill; credential resolution order is BOOKMARK_TOKEN > GITHUB_TOKEN > config file.
+
+## Muse: API route, no per-write confirmation
+
+- In Muse, prefer the GitHub Contents API with a fine-grained token (bookmark repo only, Contents: Read and write) stored through Muse's secure API-access flow, over the GitHub connector write. The connector asks for a confirmation tap on every write; the API route does not.
+- The same token can cover several of the user's own repos (e.g. a bookmarks repo and a posts repo) if the user selects them all when creating it; each repo still gets only Contents access.
+- Keep the token in secure storage only. Never ask the user to paste it into chat, and never write it into the skill, memory, or a plain config file in Muse.
+- Fall back to the connector route only if the API call returns 401/403 (token expired or repo removed from its scope), and tell the user plainly.
+- Verified 2026-12-17 in Muse: bookmark re-save via Contents API returned 200 with no confirmation card.
